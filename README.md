@@ -1,6 +1,3 @@
-Here is the completely clean, enterprise-grade `README.md` without any emojis. You can copy and paste this directly into your repository:
-
-```markdown
 # BrainGuard
 
 <div align="center">
@@ -89,4 +86,3 @@ flutter run
 
 ## License
 MIT License. See LICENSE for more information.
-```
