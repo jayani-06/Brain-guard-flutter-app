@@ -1,88 +1,115 @@
 # BrainGuard
 
-<div align="center">
-  <h3>Enterprise-Grade Focus and Productivity Companion</h3>
-  <p>Track your digital footprint, predict productivity with ML, and master your focus.</p>
-</div>
+A Flutter app for tracking your AI and app usage, staying focused, and understanding your digital habits. Built for Android, with a web target and partial iOS scaffold.
+
+I built this because I wanted to see how much time I was actually spending on AI tools like ChatGPT and Claude — and whether that was hurting or helping my focus. It turned into a bigger project than I expected.
 
 ---
 
-## Overview
-BrainGuard is a cross-platform productivity application designed to seamlessly track your digital habits, block distractions, and help you regain focus. Built with Flutter, it combines powerful native background tracking, on-device Machine Learning scaffolding, and cloud synchronization to provide unparalleled insights into your workflow.
+## What it does
 
-## Features
-
-- **Deep Usage Tracking:** Automatically monitors app usage using Android's native UsageStats API via a hardened foreground background service.
-- **TFLite ML Insights (Scaffolding):** Contains the infrastructure for an on-device TensorFlow Lite engine to predict productivity scores. **Note:** The current implementation uses a heuristic fallback. A trained `.tflite` model must be provided by the developer and placed in the assets directory to enable true ML predictions.
-- **Real-time Cloud Sync:** Supabase-powered backend with real-time browser extension telemetry ingestion and Last-Write-Wins (LWW) conflict resolution.
-- **Advanced Analytics:** Built with Drift ORM for type-safe SQLite querying (used primarily for raw background event logging), featuring fl_chart data visualizations, weekly trends, and app category heatmaps.
-- **Firebase Observability:** Fully integrated with Firebase Crashlytics, Analytics, and Remote Config for dynamic app categorization and production-level monitoring.
-- **Privacy First:** Strict local-first architecture. Dedicated privacy settings allow for full telemetry opt-out, data export, and local database nuking.
+- **App usage tracking** — uses Android's UsageStats API via a foreground background service to automatically log time spent per app
+- **Manual session logging** — on mobile (where OS sandboxing limits automatic tracking), you can log sessions manually; browser sessions can flow in automatically via a Chrome extension + cloud sync
+- **AI usage goals** — set a daily limit for AI tool time and track your progress against it
+- **Focus mode + Pomodoro timer** — start a timed focus block or a full Pomodoro cycle (with short/long break rotation) 
+- **Weekly trends and heatmaps** — built with fl_chart; see which apps and categories are eating your time
+- **Cloud sync** — Supabase backend with Last-Write-Wins conflict resolution; fully optional, app works offline by default
+- **Privacy controls** — analytics and crash reporting default to off; you can export or wipe local data from settings
 
 ---
 
-## Tech Stack
+## Tech stack
 
-- **Framework:** Flutter / Dart
-- **State Management:** Provider
-- **Local Database:** Drift ORM (Prepared for SQLCipher encryption) for analytics, SharedPreferences for main data layer.
-- **Cloud Backend:** Supabase (Auth and Postgres real-time streams)
-- **Machine Learning:** TensorFlow Lite (tflite_flutter)
-- **Observability:** Firebase Core and Crashlytics
-- **Background Tasks:** flutter_background_service and app_usage
+| Layer | Choice |
+|---|---|
+| Framework | Flutter / Dart |
+| State management | Provider |
+| Local storage | SharedPreferences (main data), Drift ORM + SQLite (background event log) |
+| Cloud backend | Supabase (Auth + Postgres realtime) |
+| Observability | Firebase Crashlytics + Analytics (optional, consent-gated) |
+| Background tasks | flutter_background_service + app_usage |
+| ML (scaffolded) | tflite_flutter — infrastructure is in place, heuristic fallback for now |
 
 ---
 
-## Setup and Installation
+## Architecture
 
-### Prerequisites
-- Flutter SDK (>=3.0.0)
-- Android Studio / Xcode
-- Firebase CLI (flutterfire_cli)
+The app follows a layered structure with clear separation between domain models, data access, application logic, and UI.
 
-### 1. Install Dependencies
+```
+presentation  →  application  →  data  →  external
+                             →  domain
+core (shared infrastructure across all layers)
+```
+
+- `lib/features/tracking/domain/` — immutable models: `DayStats`, `AppSettings`, `PomodoroState`, `StreakData`
+- `lib/features/tracking/data/` — `LocalTrackingStore` (SharedPreferences) and `SupabaseTrackingRepository`
+- `lib/features/tracking/application/` — `BrainGuardController` delegates to `StatsController`, `FocusPomodoroController`, and `SyncController`
+- `lib/features/analytics/` — Drift ORM schema + `AnalyticsEngine` for background event aggregation
+- `lib/features/insights/` — `MLInsightsEngine` with heuristic fallback; TFLite infrastructure ready for a trained model
+- `lib/core/` — `AppConfig`, `AppLogger`, `ObservabilityService`, shared utilities
+
+---
+
+## ML note
+
+The TFLite integration is scaffolded — the inference engine and model-loading infrastructure exist, but the current implementation uses a rule-based heuristic (checks social app usage over the past 7 days). To enable real predictions, drop a trained `.tflite` model into `assets/` and wire it into `TFLiteInferenceEngine`. Training a model is the next thing I want to work on.
+
+---
+
+## Setup
+
+**Prerequisites:** Flutter SDK ≥ 3.0.0, Android Studio
+
 ```bash
+# 1. Install dependencies
 flutter pub get
-```
 
-### 2. Generate Drift Database Mappings
-Because BrainGuard uses Drift ORM, you must run the code generator before compiling:
-```bash
+# 2. Generate Drift database code
 dart run build_runner build --delete-conflicting-outputs
+
+# 3. Run (offline mode works without any credentials)
+flutter run
 ```
 
-### 3. Firebase Configuration
-To enable observability and dynamic Remote Config categorization, link the app to your Firebase project:
-```bash
-flutterfire configure
-```
-
-### 4. Supabase Configuration
-Create a `.env` file (or manage via your secure environment variables) containing your Supabase credentials:
+**To enable cloud sync**, create a `.env` file with your Supabase credentials:
 ```
 SUPABASE_URL=your_project_url
 SUPABASE_ANON_KEY=your_anon_key
 ```
+Then pass them at build time: `flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`
 
-### 5. iOS Platform Scaffold
-The current repository does not contain the full generated Xcode project files for iOS. To build for iOS, you must regenerate the scaffold locally on a Mac:
+**To enable Firebase observability:**
+```bash
+flutterfire configure
+```
+
+**iOS:** The iOS scaffold is incomplete — only `Runner/Info.plist` is included. Regenerate it on a Mac with:
 ```bash
 flutter create --platforms=ios .
 ```
-
-### 6. Run the App
-```bash
-flutter run
-```
-> **Note for iOS:** Deep usage tracking is an Android-first feature. iOS builds will gracefully stub the UsageStats functionality. For full iOS tracking, Apple Screen Time API entitlements are required.
+Automatic usage tracking is Android-only. iOS builds will stub the UsageStats calls.
 
 ---
 
-## Architecture Highlights
+## Tests
 
-* `lib/features/analytics/`: Contains the Drift ORM definitions and dynamic categorization engine.
-* `lib/features/insights/`: Houses the TensorFlow Lite infrastructure and heuristic fallback algorithms.
-* `lib/features/tracking/services/`: The hardened Android background service utilizing WakeLocks and Doze-mode bypass strategies.
+```bash
+flutter test
+```
+
+Covers model serialization, edge cases, Pomodoro phase transitions (including the long-break-at-4 rule), settings persistence across restarts, and provider state.
+
+---
+
+## Known limitations
+
+- iOS is Android-first; full iOS tracking would require Apple Screen Time API entitlements
+- ML insights are heuristic until a trained model is provided
+- Browser extension (for automatic web session ingestion) is a separate repo
+
+---
 
 ## License
-MIT License. See LICENSE for more information.
+
+MIT
