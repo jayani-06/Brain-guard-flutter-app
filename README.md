@@ -160,7 +160,7 @@ lib/
 
 ---
 
-## 🗃 Data model
+##  Data model
 
 All data is stored locally in `SharedPreferences` and optionally synced to Supabase:
 
